@@ -31,6 +31,10 @@ class EffectiveConfig:
     # Explicitly configured translation LLMs [{'url', 'model'}]; empty = use the
     # single translator setting above (which defaults to the Controller).
     translator_pool: list = field(default_factory=list)
+    # API keys for Ollama instances; empty string = no auth (bare Ollama).
+    # DB value wins over the env var (which stays as a final fallback).
+    ollama_api_key: str = ''
+    controller_ollama_api_key: str = ''
 
 
 # Target languages a translation LLM can be asked for (same codes as translator.LANGUAGES).
@@ -102,6 +106,8 @@ def get_effective_config(db=None) -> EffectiveConfig:
         translator_ollama_model=_pick(row.translator_ollama_model if row else None,
                                       env_settings.translator_ollama_model or _pick(row.controller_ollama_model if row else None, env_settings.controller_ollama_model)),
         translator_pool=parse_pool(row.translator_pool if row else None),
+        ollama_api_key=_pick(row.ollama_api_key if row else None, env_settings.ollama_api_key),
+        controller_ollama_api_key=_pick(row.controller_ollama_api_key if row else None, env_settings.controller_ollama_api_key),
     )
 
 

@@ -69,7 +69,7 @@ _PROMPT_LANG = {
     'fa': 'Persian',
     'ms': 'Malay',
 }
-CHUNK_CHARS = 2500
+CHUNK_CHARS = 1200
 # A translated field shorter than this fraction of the original is treated as
 # cut off and translated again. Deliberately low: Japanese/Chinese/Korean are
 # much shorter than European languages for the same content.

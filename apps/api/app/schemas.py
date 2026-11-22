@@ -167,6 +167,9 @@ class SystemSettingsOut(BaseModel):
     translator_ollama_model:str; translator_ollama_model_is_override:bool
     translator_pool:list[dict]=[]  # the translation LLMs (empty = the single setting above / the Controller)
     cors_origins:str # read-only — env/.env only, see models.RuntimeConfig
+    # True when an API key is stored (key itself is never returned, only the flag).
+    ollama_api_key_is_set:bool=False
+    controller_ollama_api_key_is_set:bool=False
     updated_at:object|None=None
 
 class TextSearchMatch(BaseModel):
@@ -197,6 +200,9 @@ class SystemSettingsUpdate(BaseModel):
     translator_ollama_url:str|None=None
     translator_ollama_model:str|None=None
     translator_pool:list[dict]|None=None  # [] clears it
+    # API keys: empty string clears the stored key (falls back to the env var).
+    ollama_api_key:str|None=None
+    controller_ollama_api_key:str|None=None
     # cors_origins is intentionally NOT a field here — CORS_ORIGINS can only
     # be set via env/.env, not from this endpoint. See
     # models.RuntimeConfig's docstring for why.

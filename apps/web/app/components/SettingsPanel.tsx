@@ -31,6 +31,8 @@ type SystemSettings = {
   translator_ollama_model: string; translator_ollama_model_is_override: boolean;
   translator_pool: { url: string; model: string; enabled?: boolean; languages?: string[] }[];
   cors_origins: string; // read-only — env/.env only, not editable from here
+  ollama_api_key_is_set: boolean;
+  controller_ollama_api_key_is_set: boolean;
 };
 
 // A style guide is never required to write, but leaving it truly blank
@@ -95,6 +97,7 @@ export default function SettingsPanel({ project, onSaved, onDeleted }: { project
     controller_ollama_url: "", controller_ollama_model: "",
     translator_ollama_url: "", translator_ollama_model: "",
     translator_pool: [] as { url: string; model: string; enabled?: boolean; languages?: string[] }[],
+    ollama_api_key: "", controller_ollama_api_key: "",
   });
   const [sysBusy, setSysBusy] = useState(false);
   const [sysSaved, setSysSaved] = useState(false);
@@ -154,6 +157,7 @@ export default function SettingsPanel({ project, onSaved, onDeleted }: { project
         controller_ollama_model: s.controller_ollama_model,
         translator_ollama_url: s.translator_ollama_url, translator_ollama_model: s.translator_ollama_model,
         translator_pool: s.translator_pool ?? [],
+        ollama_api_key: "", controller_ollama_api_key: "",
       });
     });
   }, [tab]);
@@ -166,7 +170,12 @@ export default function SettingsPanel({ project, onSaved, onDeleted }: { project
   async function saveConnection() {
     setSysBusy(true); setSysSaved(false);
     try {
-      const s: SystemSettings = await put("/system-settings", sysForm);
+      const payload: Record<string, unknown> = { ...sysForm };
+      // Empty API key fields mean "don't touch the stored key"; only send when
+      // the user has typed a new value or explicitly wants to clear it.
+      if (!sysForm.ollama_api_key) delete payload.ollama_api_key;
+      if (!sysForm.controller_ollama_api_key) delete payload.controller_ollama_api_key;
+      const s: SystemSettings = await put("/system-settings", payload);
       setSys(s);
       setSysForm({
         qdrant_url: s.qdrant_url, ollama_url: s.ollama_url, ollama_model: s.ollama_model,
@@ -174,6 +183,7 @@ export default function SettingsPanel({ project, onSaved, onDeleted }: { project
         controller_ollama_model: s.controller_ollama_model,
         translator_ollama_url: s.translator_ollama_url, translator_ollama_model: s.translator_ollama_model,
         translator_pool: s.translator_pool ?? [],
+        ollama_api_key: "", controller_ollama_api_key: "",
       });
       setSysSaved(true);
     } finally { setSysBusy(false); }
@@ -190,6 +200,7 @@ export default function SettingsPanel({ project, onSaved, onDeleted }: { project
         controller_ollama_model: s.controller_ollama_model,
         translator_ollama_url: s.translator_ollama_url, translator_ollama_model: s.translator_ollama_model,
         translator_pool: s.translator_pool ?? [],
+        ollama_api_key: "", controller_ollama_api_key: "",
       });
       setSysSaved(true);
     } finally { setSysBusy(false); }
@@ -373,6 +384,14 @@ export default function SettingsPanel({ project, onSaved, onDeleted }: { project
               </div>
 
               <label>
+                {t("Ollama 1（Writer）APIキー")} {sys.ollama_api_key_is_set && <span className="savedNote">{t("（設定済み）")}</span>}
+                <input type="password" autoComplete="new-password" value={sysForm.ollama_api_key} onChange={(e) => setSysForm({ ...sysForm, ollama_api_key: e.target.value })} placeholder={sys.ollama_api_key_is_set ? t("変更する場合は新しいキーを入力") : t("APIキーを入力（不要な場合は空欄）")} />
+              </label>
+              <div style={{ display: "flex", gap: 8 }}>
+                {sys.ollama_api_key_is_set && <button type="button" onClick={() => resetField("ollama_api_key")} disabled={sysBusy}>{t("APIキーを削除")}</button>}
+              </div>
+
+              <label>
                 {t("Ollama 2（Controller）URL")} {sys.controller_ollama_url_is_override && <span className="savedNote">{t("（上書き中）")}</span>}
                 <input value={sysForm.controller_ollama_url} onChange={(e) => setSysForm({ ...sysForm, controller_ollama_url: e.target.value })} placeholder="http://ollama:11434" />
               </label>
@@ -386,6 +405,14 @@ export default function SettingsPanel({ project, onSaved, onDeleted }: { project
                 <input value={sysForm.controller_ollama_model} onChange={(e) => setSysForm({ ...sysForm, controller_ollama_model: e.target.value })} />
               </label>
               {sys.controller_ollama_model_is_override && <button type="button" onClick={() => resetField("controller_ollama_model")} disabled={sysBusy}>{t("既定値に戻す")}</button>}
+
+              <label>
+                {t("Ollama 2（Controller）APIキー")} {sys.controller_ollama_api_key_is_set && <span className="savedNote">{t("（設定済み）")}</span>}
+                <input type="password" autoComplete="new-password" value={sysForm.controller_ollama_api_key} onChange={(e) => setSysForm({ ...sysForm, controller_ollama_api_key: e.target.value })} placeholder={sys.controller_ollama_api_key_is_set ? t("変更する場合は新しいキーを入力") : t("APIキーを入力（不要な場合は空欄）")} />
+              </label>
+              <div style={{ display: "flex", gap: 8 }}>
+                {sys.controller_ollama_api_key_is_set && <button type="button" onClick={() => resetField("controller_ollama_api_key")} disabled={sysBusy}>{t("APIキーを削除")}</button>}
+              </div>
 
               <div style={{ gridColumn: "1/-1" }}>
                 <b>{t("翻訳LLM（複数台可）")}</b>

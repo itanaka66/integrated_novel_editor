@@ -24,12 +24,12 @@ WRITER_GENERATION_OPTIONS = {
 
 
 async def generate(prompt, model=None, url=None, timeout=240, options=WRITER_GENERATION_OPTIONS, api_key=None, kind='writer'):
-    # api_key=None here means "use the Writer's own key" (env_settings.
-    # ollama_api_key), not "no key" — controller_generate below passes its
-    # own key explicitly to override that, since Controller is typically a
-    # separate Ollama instance behind its own auth, if any.
+    # api_key=None here means "use the Writer's own key" (runtime config,
+    # then env_settings.ollama_api_key as a fallback), not "no key" —
+    # controller_generate below passes its own key explicitly to override
+    # that, since Controller is typically a separate Ollama instance.
     cfg = get_effective_config()
-    key = api_key if api_key is not None else (env_settings.ollama_api_key or None)
+    key = api_key if api_key is not None else (cfg.ollama_api_key or None)
     model, url = model or cfg.ollama_model, url or cfg.ollama_url
     async with slot(kind=kind, model=model, url=url):
         return await _common_ollama.generate(prompt, model, url, timeout, options=options, api_key=key)
@@ -109,6 +109,7 @@ async def translator_generate(prompt, language: str | None = None):
     """Translation. Its own server/model (Settings > 接続設定), which defaults to
     the Controller's; same API key as the Controller (typically the same
     instance) and no options override."""
+    cfg = get_effective_config()
     pinned = _pinned.get()
     ep = pinned or pick_endpoint(translator_endpoints(language=language))
     model, url = ep['model'], ep['url']
@@ -122,7 +123,7 @@ async def translator_generate(prompt, language: str | None = None):
     try:
         return await generate(
             prompt, model, url, env_settings.translator_timeout_seconds,
-            options=None, api_key=env_settings.controller_ollama_api_key or None, kind='translator',
+            options=None, api_key=cfg.controller_ollama_api_key or None, kind='translator',
         )
     finally:
         if not pinned:
@@ -139,7 +140,7 @@ async def reviewer_generate(prompt):
         prompt = prompt.rstrip() + ' /no_think'
     return await generate(
         prompt, model, cfg.controller_ollama_url, env_settings.translator_timeout_seconds,
-        options=None, api_key=env_settings.controller_ollama_api_key or None, kind='controller',
+        options=None, api_key=cfg.controller_ollama_api_key or None, kind='controller',
     )
 
 
@@ -152,7 +153,7 @@ async def controller_generate(prompt):
     cfg = get_effective_config()
     return await generate(
         prompt, cfg.controller_ollama_model, cfg.controller_ollama_url, 180,
-        options=None, api_key=env_settings.controller_ollama_api_key or None, kind='controller',
+        options=None, api_key=cfg.controller_ollama_api_key or None, kind='controller',
     )
 
 

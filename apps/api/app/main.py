@@ -691,6 +691,9 @@ def _system_settings_out(db):
   translator_ollama_model=cfg.translator_ollama_model,translator_ollama_model_is_override=override(row.translator_ollama_model if row else None),
   translator_pool=cfg.translator_pool,
   cors_origins=','.join(rc.get_cors_origins()),
+  # Return only whether a key is stored — never the key itself.
+  ollama_api_key_is_set=bool(row.ollama_api_key if row else None),
+  controller_ollama_api_key_is_set=bool(row.controller_ollama_api_key if row else None),
   updated_at=row.updated_at if row else None,
  )
 @app.get('/api/v1/system-settings',response_model=SystemSettingsOut)
@@ -710,6 +713,14 @@ def system_settings_put(x:SystemSettingsUpdate,db:Session=Depends(get_db)):
   setattr(row,k,v or None)
  db.commit();db.refresh(row)
  return _system_settings_out(db)
+@app.delete('/api/v1/system-settings/api-key',status_code=204)
+def system_settings_clear_api_key(target:str,db:Session=Depends(get_db)):
+ if target not in ('ollama','controller_ollama'):raise HTTPException(400,'target must be ollama or controller_ollama')
+ row=db.get(RuntimeConfig,rc.SINGLETON_ID)
+ if row:
+  if target=='ollama':row.ollama_api_key=None
+  else:row.controller_ollama_api_key=None
+  db.commit()
 @app.get('/api/v1/backups',response_model=BackupStatusOut)
 def backups_status():
  return BackupStatusOut(
