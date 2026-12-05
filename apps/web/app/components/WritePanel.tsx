@@ -169,6 +169,21 @@ export default function WritePanel({ project }: { project: Project }) {
     } finally { setBusy(false); }
   }
 
+  async function autoWrite() {
+    if (!e) return;
+    if (!confirm(t("現在の本文をAIが生成した内容で置き換えます。前後3話の内容と整合性が取れるよう執筆します。続けますか？"))) return;
+    setBusy(true);
+    try {
+      const instruction = inst || "作品設定を守り、前後の話と整合性のとれた本文を執筆してください。";
+      const x = await post("/ai/generate", { project_id: project.id, episode_id: e.id, instruction, mode: "autowrite", rag_limit: 6 });
+      const newContent = x.text || x.detail || "";
+      const newTitle = x.title as string | undefined;
+      setE({ ...e, content: newContent, ...(newTitle ? { title: newTitle } : {}) });
+      setEs(es.map((v) => (v.id === e.id ? { ...v, content: newContent, ...(newTitle ? { title: newTitle } : {}) } : v)));
+      setAi(t("自動生成が完了しました。内容を確認して保存してください。"));
+    } finally { setBusy(false); }
+  }
+
   async function startRetranslate() {
     if (!e) return;
     if (!confirm(t("この話を原文から再翻訳します。現在の翻訳は上書きされます。続けますか？"))) return;
@@ -281,6 +296,9 @@ export default function WritePanel({ project }: { project: Project }) {
         <b>AI EDITOR-IN-CHIEF</b>
         <p className="context">{t("Context Builder：本文、人物、世界観、プロット、伏線、RAGを統合")}</p>
         <button className="check" onClick={async () => { setBusy(true); const x = await post("/continuity/check", { project_id: project.id, episode_id: e.id }); setAi(JSON.stringify(x.issues || x.detail, null, 2)); setBusy(false); }}>{t("⚠ 連続性を監査")}</button>
+        <button className="autoWriteButton" onClick={autoWrite} disabled={busy} title={t("前後3話の内容と整合性を保ちながら、このエピソードの本文全体をAIが執筆して置き換えます")}>
+          {busy ? t("生成中...") : t("✦ 自動生成（本文置き換え）")}
+        </button>
         <div className="actions">
           <button onClick={() => aiRun("continue")}>{t("▶ 続きを書く")}</button>
           <button onClick={() => aiRun("plot")}>{t("◆ 次の展開")}</button>

@@ -1031,11 +1031,33 @@ async def rag_search_all(x:RagSearchAll,db:Session=Depends(get_db)):
 async def ai(x:AIGenerate,db:Session=Depends(get_db)):
  llm_set_project(x.project_id)
  e=db.get(Episode,x.episode_id) if x.episode_id else None;c=await build(db,x.project_id,e,x.rag_limit)
+ ctx_summary={'characters':len(c['characters']),'world':len(c['world']),'plots':len(c['plots']),'foreshadowings':len(c['foreshadowings']),'rag':len(c['rag'])}
+ if x.mode=='autowrite':
+  if not e:raise HTTPException(400,'episode_id is required for autowrite mode')
+  all_eps=list(db.scalars(select(Episode).where(Episode.project_id==x.project_id).order_by(Episode.number)).all())
+  prev_eps=[ep for ep in all_eps if ep.number<e.number][-3:]
+  next_eps=[ep for ep in all_eps if ep.number>e.number][:3]
+  def _ep_ctx(ep):return{'number':ep.number,'title':ep.title,'summary':ep.summary,'content':ep.content[:800]}
+  neighbors={'prev':[_ep_ctx(ep) for ep in prev_eps],'next':[_ep_ctx(ep) for ep in next_eps]}
+  instr=x.instruction or '作品設定を守り、前後の話と整合性のとれた本文を執筆してください。'
+  prompt=f'あなたは長編小説の編集長AIです。作品の正本設定を最優先してください。\n作業:第{e.number}話の本文を執筆する\n\nContext:\n{json.dumps(c,ensure_ascii=False,indent=2)}\n\n前後エピソード（整合性を守ること）:\n{json.dumps(neighbors,ensure_ascii=False,indent=2)}\n\n指示:{instr}\n\n必ず以下のJSON形式のみで出力してください（前後にテキストを置かないこと）:\n{{"title":"エピソードタイトル","content":"本文（Markdown形式）"}}'
+  try:t,m=await generate(prompt)
+  except Exception as ex:raise HTTPException(503,f'Ollama error: {ex}')
+  import re as _re
+  title_val=e.title;content_val=t
+  try:
+   match=_re.search(r'\{[\s\S]*\}',t)
+   if match:
+    obj=json.loads(match.group(0))
+    title_val=obj.get('title',e.title) or e.title
+    content_val=obj.get('content',t) or t
+  except Exception:pass
+  return {'text':content_val,'title':title_val,'model':m,'context':ctx_summary}
  task={'continue':'本文の続きを書く','summary':'本文を要約する','plot':'次の展開を提案する','proofread':'設定・表現・時系列を校正する'}.get(x.mode,'依頼を実行する')
  prompt=f'''あなたは長編小説の編集長AIです。作品の正本設定を最優先してください。\n作業:{task}\n\nContext:\n{json.dumps(c,ensure_ascii=False,indent=2)}\n\n指示:{x.instruction}\n日本語で出力してください。'''
  try:t,m=await generate(prompt)
  except Exception as ex:raise HTTPException(503,f'Ollama error: {ex}')
- return {'text':t,'model':m,'context':{'characters':len(c['characters']),'world':len(c['world']),'plots':len(c['plots']),'foreshadowings':len(c['foreshadowings']),'rag':len(c['rag'])}}
+ return {'text':t,'model':m,'context':ctx_summary}
 
 @app.get('/api/v1/projects/{pid}/chat',response_model=list[ChatMessageOut])
 def chat_history(pid:int,limit:int=200,db:Session=Depends(get_db)):
