@@ -172,6 +172,8 @@ async def run_all(job: dict) -> None:
 
         async def one(lang: str) -> None:
             async with sem:
+                if job.get('stopping'):
+                    return  # skip; outer code sets final status after gather
                 active.append(lang)
                 job['current_language'] = '・'.join(LANGUAGES[x] for x in active)
                 job['last_message'] = f'{len(active)}言語を同時に翻訳中…（{job["current_language"]}）'
@@ -185,7 +187,7 @@ async def run_all(job: dict) -> None:
                 if child['status'] == 'completed':
                     if child.get('project_id'):
                         job['project_ids'].append(child['project_id'])
-                else:
+                elif child['status'] != 'cancelled':
                     job['failed'].append(LANGUAGES[lang])
                 job['finished_languages'].append(lang)
                 job['done_languages'] = len(job['finished_languages'])
@@ -193,9 +195,14 @@ async def run_all(job: dict) -> None:
 
         pending = [lang for lang in job['languages'] if lang not in job['finished_languages']]
         await asyncio.gather(*(one(lang) for lang in pending))
-        job['status'] = 'completed'
-        _persist()
-        job['last_message'] = f'{job["total_languages"]}言語の翻訳が終わりました' + (f'（失敗: {"・".join(job["failed"])}）' if job['failed'] else '。')
+        if job.get('stopping'):
+            job['status'] = 'cancelled'
+            _persist()
+            job['last_message'] = 'キャンセルしました（翻訳済みの分は残っています）'
+        else:
+            job['status'] = 'completed'
+            _persist()
+            job['last_message'] = f'{job["total_languages"]}言語の翻訳が終わりました' + (f'（失敗: {"・".join(job["failed"])}）' if job['failed'] else '。')
     except asyncio.CancelledError:
         job['status'] = 'cancelled'
         _persist()
@@ -501,6 +508,11 @@ async def run_translation(job: dict) -> None:
             _persist()
         await lock.acquire()
         held = True
+        if job.get('stopping'):
+            job['status'] = 'cancelled'
+            job['last_message'] = 'キャンセルしました'
+            _persist()
+            return
         # Whatever the job that held the lock translated is now in the database, so
         # the resume logic below only does what is still missing or too short.
         job['status'] = 'running'
@@ -560,6 +572,11 @@ async def run_translation(job: dict) -> None:
         # As many episodes at once as there are translation LLMs (1 = one by one).
         width = _group_width(lang)
         for i in range(0, len(work), width):
+            if job.get('stopping'):
+                job['status'] = 'cancelled'
+                job['last_message'] = 'キャンセルしました（翻訳済みの分は残っています。もう一度実行すると続きから翻訳します）'
+                _persist()
+                return
             group = work[i:i + width]
             nums = '・'.join(str(e.number) for e, _ in group)
             job['last_message'] = f'第{nums}話を翻訳中…'

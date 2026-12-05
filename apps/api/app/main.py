@@ -643,7 +643,18 @@ async def background_job_cancel(x:dict=Body(...),db:Session=Depends(get_db)):
   job=crud_get_or_404(db,AutoWriteJob,jid,'Auto-write job')
   if job.status in ('queued','running'):job.status='stopping';job.last_message='停止要求を受け付けました';db.commit()
   return {'ok':True}
- tasks={'import':import_running,'translate':translator.running,'translate_all':translator.all_running,'cover_batch':cover_mod.batch_tasks,'cover':cover_mod.running}
+ if kind=='translate':
+  job=translator.jobs.get(jid)
+  if not job or job['status'] not in ('queued','running'):raise HTTPException(404,'実行中の処理が見つかりません（すでに終了している可能性があります）')
+  job['stopping']=True;return {'ok':True}
+ if kind=='translate_all':
+  all_job=translator.all_jobs.get(jid)
+  if not all_job or all_job['status'] not in ('queued','running'):raise HTTPException(404,'実行中の処理が見つかりません（すでに終了している可能性があります）')
+  all_job['stopping']=True
+  for j in translator.jobs.values():
+   if j['source_project_id']==all_job['source_project_id'] and j['status'] in ('queued','running'):j['stopping']=True
+  return {'ok':True}
+ tasks={'import':import_running,'cover_batch':cover_mod.batch_tasks,'cover':cover_mod.running}
  if kind not in tasks:raise HTTPException(400,'unknown kind')
  task=tasks[kind].get(jid)
  if task is None or task.done():raise HTTPException(404,'実行中の処理が見つかりません（すでに終了している可能性があります）')
